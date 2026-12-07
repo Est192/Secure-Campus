@@ -1,4 +1,4 @@
-name: DevSecOps Security Pipeline (SAST, SCA, DAST & Containers)
+﻿name: DevSecOps Security Pipeline (SAST, SCA, DAST & Containers)
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   security-events: write
 
 jobs:
-  # 1. Secret Scanning (detecta contraseñas o llaves expuestas en commits)
+  # 1. Secret Scanning (detecta contraseÃ±as o llaves expuestas en commits)
   secret-scan:
     name: Secret Scanning (Gitleaks)
     runs-on: ubuntu-latest
@@ -23,7 +23,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # 2. SAST (Análisis Estático de Código en PHP/Laravel y TypeScript/React)
+  # 2. SAST (AnÃ¡lisis EstÃ¡tico de CÃ³digo en PHP/Laravel y TypeScript/React)
   sast-semgrep:
     name: SAST (Semgrep PHP & TypeScript)
     runs-on: ubuntu-latest
@@ -38,7 +38,7 @@ jobs:
             p/typescript
             p/react
 
-  # 3. SCA (Auditoría de Dependencias en Backend y Frontend)
+  # 3. SCA (AuditorÃ­a de Dependencias en Backend y Frontend)
   sca-dependencies:
     name: SCA (Composer & NPM Audit)
     runs-on: ubuntu-latest
