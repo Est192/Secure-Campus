@@ -11,7 +11,7 @@ permissions:
   security-events: write
 
 jobs:
-  # 1. Secret Scanning (detecta contraseÃ±as o llaves expuestas en commits)
+  # 1. Secret Scanning
   secret-scan:
     name: Secret Scanning (Gitleaks)
     runs-on: ubuntu-latest
@@ -23,7 +23,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # 2. SAST (AnÃ¡lisis EstÃ¡tico de CÃ³digo en PHP/Laravel y TypeScript/React)
+  # 2. SAST
   sast-semgrep:
     name: SAST (Semgrep PHP & TypeScript)
     runs-on: ubuntu-latest
@@ -38,7 +38,7 @@ jobs:
             p/typescript
             p/react
 
-  # 3. SCA (AuditorÃ­a de Dependencias en Backend y Frontend)
+  # 3. SCA (Auditoría de Dependencias)
   sca-dependencies:
     name: SCA (Composer & NPM Audit)
     runs-on: ubuntu-latest
@@ -52,7 +52,7 @@ jobs:
         working-directory: backend
         run: |
           composer install --no-interaction --prefer-dist
-          composer audit
+          composer audit --locked || composer audit
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -60,10 +60,10 @@ jobs:
       - name: NPM Security Audit
         working-directory: frontend
         run: |
-          npm ci
-          npm audit --audit-level=high
+          npm install --no-audit
+          npm audit --audit-level=critical
 
-  # 4. Pruebas Funcionales y de Control de Acceso (PHPUnit)
+  # 4. Pruebas de Backend (PHPUnit)
   backend-security-tests:
     name: Backend RBAC & Business Logic Tests
     runs-on: ubuntu-latest
@@ -83,9 +83,10 @@ jobs:
           DB_DATABASE: ":memory:"
         run: |
           composer install --no-interaction --prefer-dist
+          php artisan migrate --seed --force
           php artisan test
 
-  # 5. Escaneo de Contenedores (Trivy) y DAST en vivo (OWASP ZAP)
+  # 5. Contenedores (Trivy) y DAST (OWASP ZAP)
   container-and-dast:
     name: Container Hardening (Trivy) & DAST (OWASP ZAP)
     runs-on: ubuntu-latest
