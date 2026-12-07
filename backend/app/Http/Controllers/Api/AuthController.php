@@ -19,14 +19,25 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
             'device_name' => ['sometimes', 'string', 'max:100'],
         ]);
+
         $user = User::where('email', $credentials['email'])->first();
         if (!$user || !Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages(['email' => ['The provided credentials are incorrect.']]);
         }
-        // SECURITY_EXTENSION_POINT: Add MFA, login monitoring, and hardened token policies.
-        $token = $user->createToken($credentials['device_name'] ?? 'api')->plainTextToken;
+
+        $previousLogin = $user->last_login_at;
+        $user->forceFill(['last_login_at' => now()])->save();
+
+        // Token con expiración de 8 horas para reforzar seguridad de sesión
+        $token = $user->createToken(
+            $credentials['device_name'] ?? 'api',
+            ['*'],
+            now()->addHours(8)
+        )->plainTextToken;
+
         return response()->json([
-            'data' => new CampusResource($user->load('role')),
+            'data' => new CampusResource($user->load(['role', 'degreeProgram'])),
+            'previous_login_at' => $previousLogin?->toIso8601String(),
             'token' => $token,
             'token_type' => 'Bearer',
         ]);

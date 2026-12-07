@@ -30,6 +30,7 @@ Route::prefix('v1')->name('api.')->group(function (): void {
         Route::apiResource('degree-programs', DegreeProgramController::class);
         Route::apiResource('subjects', SubjectController::class);
         Route::apiResource('academic-groups', AcademicGroupController::class);
+        Route::post('/academic-groups/{id}/close', [AcademicGroupController::class, 'close'])->name('academic-groups.close');
         Route::apiResource('students', StudentController::class);
         Route::apiResource('teachers', TeacherController::class);
         Route::apiResource('enrollments', EnrollmentController::class);

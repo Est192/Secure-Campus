@@ -1,0 +1,116 @@
+name: DevSecOps Security Pipeline (SAST, SCA, DAST & Containers)
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  # 1. Secret Scanning (detecta contraseñas o llaves expuestas en commits)
+  secret-scan:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 2. SAST (Análisis Estático de Código en PHP/Laravel y TypeScript/React)
+  sast-semgrep:
+    name: SAST (Semgrep PHP & TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: semgrep/semgrep-action@v1
+        with:
+          config: >-
+            p/security-audit
+            p/php
+            p/laravel
+            p/typescript
+            p/react
+
+  # 3. SCA (Auditoría de Dependencias en Backend y Frontend)
+  sca-dependencies:
+    name: SCA (Composer & NPM Audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+      - name: Composer Security Audit
+        working-directory: backend
+        run: |
+          composer install --no-interaction --prefer-dist
+          composer audit
+      - name: Setup Node.js
+        uses: setup-node@v4
+        with:
+          node-version: "22"
+      - name: NPM Security Audit
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --audit-level=high
+
+  # 4. Pruebas Funcionales y de Control de Acceso (PHPUnit)
+  backend-security-tests:
+    name: Backend RBAC & Business Logic Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_sqlite, sqlite3
+      - name: Run PHPUnit Feature Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:2fl+Ktvkfl+Fuz4Qh/A/8V4+w+9L2k9Z3X7Q1m8N0pQ=
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+        run: |
+          composer install --no-interaction --prefer-dist
+          php artisan test
+
+  # 5. Escaneo de Contenedores (Trivy) y DAST en vivo (OWASP ZAP)
+  container-and-dast:
+    name: Container Hardening (Trivy) & DAST (OWASP ZAP)
+    runs-on: ubuntu-latest
+    needs: [sast-semgrep, sca-dependencies, backend-security-tests]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Backend Image
+        run: docker build -t securecampus-backend:ci -f backend/Dockerfile .
+      - name: Trivy Vulnerability Scan (Image)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: securecampus-backend:ci
+          format: table
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+      - name: Start Stack for DAST
+        env:
+          APP_ENV: testing
+          APP_DEBUG: "false"
+          APP_KEY: base64:2fl+Ktvkfl+Fuz4Qh/A/8V4+w+9L2k9Z3X7Q1m8N0pQ=
+        run: |
+          docker compose up -d --build
+          sleep 20
+      - name: OWASP ZAP Baseline DAST Scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: "http://127.0.0.1:8080/api/health"
+          fail_action: false

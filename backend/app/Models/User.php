@@ -15,14 +15,18 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name', 'first_name', 'last_name', 'email', 'password', 'role_id', 'status', 'degree_program_id',
-        'academic_group_id', 'student_number', 'employee_number', 'phone',
+        'academic_group_id', 'student_number', 'employee_number', 'phone', 'department', 'last_login_at',
     ];
 
     protected $hidden = ['password', 'remember_token'];
 
     protected function casts(): array
     {
-        return ['email_verified_at' => 'datetime', 'password' => 'hashed'];
+        return [
+            'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
+            'password' => 'hashed',
+        ];
     }
 
     protected static function booted(): void
