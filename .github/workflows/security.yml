@@ -54,7 +54,7 @@ jobs:
           composer install --no-interaction --prefer-dist
           composer audit
       - name: Setup Node.js
-        uses: setup-node@v4
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
       - name: NPM Security Audit
