@@ -6,6 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreCampusRecordRequest;
 use App\Http\Requests\UpdateCampusRecordRequest;
 use App\Http\Resources\CampusResource;
+use App\Models\AcademicGroup;
+use App\Models\Enrollment;
+use App\Models\Grade;
+use App\Models\Subject;
+use App\Models\User;
 use App\Services\GradeService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -21,32 +26,63 @@ abstract class CampusResourceController extends Controller
     {
         $model = static::MODEL;
         $this->authorize('viewAny', $model);
+        $user = $request->user();
         $query = $model::query();
-        if ($model === \App\Models\User::class && !$request->user()->canManageAcademicRecords()) {
-            $query->whereKey($request->user()->id);
+
+        if ($model === User::class) {
+            $query->with(['role', 'degreeProgram']);
+            if ($user->hasRole('Department Head')) {
+                $query->where('degree_program_id', $user->degree_program_id);
+            } elseif (!$user->isAdministrator()) {
+                $query->whereKey($user->id);
+            }
         }
-        if ($model === \App\Models\Enrollment::class && !$request->user()->canManageAcademicRecords()) {
-            $query->where(function ($builder) use ($request): void {
-                $builder->where('student_id', $request->user()->id)
-                    ->orWhereHas('academicGroup', fn ($groups) => $groups->where('teacher_id', $request->user()->id));
-            });
+
+        if ($model === Subject::class) {
+            $query->with(['teacher']);
+            if ($user->hasRole('Teacher')) {
+                $query->where('teacher_id', $user->id);
+            }
         }
-        if ($model === \App\Models\Grade::class && !$request->user()->canManageAcademicRecords()) {
-            $query->whereHas('enrollment', function ($enrollments) use ($request): void {
-                $enrollments->where('student_id', $request->user()->id)
-                    ->orWhereHas('academicGroup', fn ($groups) => $groups->where('teacher_id', $request->user()->id));
-            });
+
+        if ($model === AcademicGroup::class) {
+            $query->with(['degreeProgram', 'teacher']);
+            if ($user->hasRole('Department Head')) {
+                $query->where('degree_program_id', $user->degree_program_id);
+            } elseif (!$user->isAdministrator()) {
+                $query->where(function ($groups) use ($user): void {
+                    $groups->where('teacher_id', $user->id)
+                        ->orWhereHas('enrollments', fn ($e) => $e->where('student_id', $user->id));
+                });
+            }
         }
-        if ($model === \App\Models\AcademicGroup::class && !$request->user()->canManageAcademicRecords()) {
-            $query->where(function ($groups) use ($request): void {
-                $groups->where('teacher_id', $request->user()->id)
-                    ->orWhereHas('enrollments', fn ($enrollments) => $enrollments->where('student_id', $request->user()->id));
-            });
+
+        if ($model === Enrollment::class) {
+            $query->with(['student', 'academicGroup.degreeProgram']);
+            if ($user->hasRole('Department Head')) {
+                $query->whereHas('academicGroup', fn ($g) => $g->where('degree_program_id', $user->degree_program_id));
+            } elseif (!$user->isAdministrator()) {
+                $query->where(function ($builder) use ($user): void {
+                    $builder->where('student_id', $user->id)
+                        ->orWhereHas('academicGroup', fn ($g) => $g->where('teacher_id', $user->id));
+                });
+            }
         }
+
+        if ($model === Grade::class) {
+            $query->with(['enrollment.student', 'enrollment.academicGroup.degreeProgram', 'enrollment.academicGroup.teacher', 'subject.teacher']);
+            if ($user->hasRole('Department Head')) {
+                $query->whereHas('enrollment.academicGroup', fn ($g) => $g->where('degree_program_id', $user->degree_program_id));
+            } elseif ($user->hasRole('Teacher')) {
+                $query->whereHas('subject', fn ($s) => $s->where('teacher_id', $user->id));
+            } elseif (!$user->isAdministrator()) {
+                $query->whereHas('enrollment', fn ($e) => $e->where('student_id', $user->id));
+            }
+        }
+
         if ($request->filled('search')) {
             $search = $request->string('search')->toString();
-            $modelClass = static::MODEL;
-            $columns = array_values(array_filter(['name', 'code', 'email'], fn (string $column): bool => Schema::hasColumn((new $modelClass())->getTable(), $column)));
+            $columns = array_values(array_filter(['name', 'code', 'email'], fn (string $column): bool => Schema::hasColumn((new $model())->getTable(), $column)));
             if ($columns !== []) {
                 $query->where(function ($builder) use ($search, $columns): void {
                     foreach ($columns as $index => $column) {
@@ -56,25 +92,33 @@ abstract class CampusResourceController extends Controller
                 });
             }
         }
-        foreach (['status', 'degree_program_id', 'academic_group_id', 'student_id', 'subject_id'] as $filter) {
+
+        foreach (['status', 'degree_program_id', 'academic_group_id', 'student_id', 'subject_id', 'teacher_id'] as $filter) {
             if ($request->filled($filter) && in_array($filter, (new $model())->getFillable(), true)) {
                 $query->where($filter, $request->input($filter));
             }
         }
-        return CampusResource::collection($query->latest('id')->paginate(min(max((int) $request->input('per_page', 15), 1), 100)));
+
+        return CampusResource::collection($query->latest('id')->paginate(min(max((int) $request->input('per_page', 50), 1), 100)));
     }
 
     public function store(StoreCampusRecordRequest $request, GradeService $grades): \Illuminate\Http\JsonResponse
     {
         $model = static::MODEL;
+        $user = $request->user();
         abort_unless(
-            in_array($model, [\App\Models\User::class, \App\Models\Role::class], true)
-                ? $request->user()->isAdministrator()
-                : $request->user()->canManageAcademicRecords(),
+            in_array($model, [User::class, \App\Models\Role::class], true)
+                ? $user->isAdministrator()
+                : $user->canManageAcademicRecords(),
             403
         );
         $attributes = $request->validated();
-        $record = $model === \App\Models\Grade::class
+
+        if ($user->hasRole('Department Head') && isset($attributes['degree_program_id'])) {
+            abort_unless((int) $attributes['degree_program_id'] === (int) $user->degree_program_id, 403);
+        }
+
+        $record = $model === Grade::class
             ? $grades->save($attributes)
             : $model::create($attributes);
         return (new CampusResource($record))->response()->setStatusCode(201);
@@ -94,10 +138,10 @@ abstract class CampusResourceController extends Controller
         $record = $model::findOrFail($id);
         $this->authorize('update', $record);
         $attributes = $request->validated();
-        if ($record instanceof \App\Models\Grade) {
+        if ($record instanceof Grade) {
             $record = $grades->save($attributes, $record);
         } else {
-            if ($record instanceof \App\Models\User && !$request->user()->isAdministrator()) {
+            if ($record instanceof User && !$request->user()->isAdministrator()) {
                 unset($attributes['role_id']);
             }
             $record->update(Arr::except($attributes, ['password']));

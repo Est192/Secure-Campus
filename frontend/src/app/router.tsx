@@ -2,13 +2,9 @@ import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { CampusLayout } from "../components/layout/CampusLayout";
-import { CalendarPage } from "./pages/CalendarPage";
 import { DashboardPage } from "./pages/DashboardPage";
-import { HelpPage } from "./pages/HelpPage";
 import { LoginPage } from "./pages/LoginPage";
-import { ReportsPage } from "./pages/ReportsPage";
 import { ResourcePage } from "./pages/ResourcePage";
-import { SettingsPage } from "./pages/SettingsPage";
 
 function RequireAuth() {
   const { user, isRestoring } = useAuth();
@@ -35,10 +31,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "/", element: <DashboardPage /> },
           { path: "/:section", element: <ResourcePage /> },
-          { path: "/reports", element: <ReportsPage /> },
-          { path: "/calendar", element: <CalendarPage /> },
-          { path: "/settings", element: <SettingsPage /> },
-          { path: "/help", element: <HelpPage /> },
+          { path: "*", element: <Navigate replace to="/" /> },
         ],
       },
     ],

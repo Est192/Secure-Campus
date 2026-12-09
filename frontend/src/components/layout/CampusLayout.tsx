@@ -2,21 +2,15 @@ import { useState } from "react";
 import {
   Bell,
   BookOpen,
-  CalendarDays,
   ChevronDown,
-  FileText,
   GraduationCap,
   LayoutDashboard,
-  LifeBuoy,
   LogOut,
   Menu,
   Search,
-  Settings,
   ShieldCheck,
   Users,
   X,
-  ChartNoAxesColumnIncreasing,
-  ClipboardCheck,
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -27,29 +21,22 @@ import { useAuth } from "../../context/AuthContext";
 const navigation = [
   {
     titleKey: "navigation.overview",
-    links: [{ to: "/", labelKey: "navigation.dashboard", icon: LayoutDashboard }],
+    roles: ["Administrator", "Department Head", "Teacher", "Student"],
+    links: [{ to: "/", labelKey: "navigation.dashboard", icon: LayoutDashboard, roles: ["Administrator", "Department Head", "Teacher", "Student"] }],
   },
   {
     titleKey: "navigation.academic",
+    roles: ["Administrator", "Department Head", "Teacher", "Student"],
     links: [
-      { to: "/academics", labelKey: "navigation.academics", icon: BookOpen },
-      { to: "/grades", labelKey: "navigation.grades", icon: GraduationCap },
-      { to: "/documents", labelKey: "navigation.documents", icon: FileText },
-      { to: "/requests", labelKey: "navigation.requests", icon: ClipboardCheck },
-      { to: "/calendar", labelKey: "navigation.calendar", icon: CalendarDays },
+      { to: "/academics", labelKey: "navigation.academics", icon: BookOpen, roles: ["Administrator", "Department Head"] },
+      { to: "/groups", labelKey: "navigation.academicGroups", icon: Users, roles: ["Administrator", "Department Head"] },
+      { to: "/grades", labelKey: "navigation.grades", icon: GraduationCap, roles: ["Administrator", "Department Head", "Teacher", "Student"] },
     ],
   },
   {
     titleKey: "navigation.management",
-    links: [
-      { to: "/people", labelKey: "navigation.people", icon: Users },
-      { to: "/groups", labelKey: "navigation.academicGroups", icon: Users },
-      {
-        to: "/reports",
-        labelKey: "navigation.reports",
-        icon: ChartNoAxesColumnIncreasing,
-      },
-    ],
+    roles: ["Administrator", "Department Head"],
+    links: [{ to: "/people", labelKey: "navigation.people", icon: Users, roles: ["Administrator", "Department Head"] }],
   },
 ];
 
@@ -61,16 +48,17 @@ export function CampusLayout() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [toast, setToast] = useState("");
+  const currentRole = user?.role?.name ?? "Student";
   const profileName = user?.name || [user?.first_name, user?.last_name].filter(Boolean).join(" ");
   const profileInitials = [user?.first_name?.[0], user?.last_name?.[0]]
     .filter(Boolean)
     .join("")
     .toUpperCase() || profileName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
-  const profileRoleKey = user?.role?.name === "Administrator"
+  const profileRoleKey = currentRole === "Administrator"
     ? "roles.admin"
-    : user?.role?.name === "Teacher"
+    : currentRole === "Teacher"
       ? "roles.teacher"
-      : user?.role?.name === "Department Head"
+      : currentRole === "Department Head"
         ? "roles.head"
         : "roles.student";
 
@@ -96,7 +84,7 @@ export function CampusLayout() {
       >
         <div className="flex items-center justify-between px-2 py-5">
           <NavLink aria-label={t("brand.name")} className="flex items-center gap-3" to="/">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-blue-700 text-white shadow-lg shadow-blue-900/15">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-indigo-900 text-white shadow-lg shadow-indigo-950/15">
               <ShieldCheck aria-hidden="true" size={22} />
             </span>
             <span>
@@ -114,62 +102,41 @@ export function CampusLayout() {
         </div>
 
         <nav aria-label={t("navigation.primary")} className="flex-1 overflow-y-auto py-4">
-          {navigation.map((section) => (
-            <section className="mb-6" key={section.titleKey}>
-              <h2 className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                {t(section.titleKey)}
-              </h2>
-              <div className="flex flex-col gap-1">
-                {section.links.map(({ to, labelKey, icon: Icon }) => (
-                  <NavLink
-                    end={to === "/"}
-                    key={to}
-                    onClick={() => setSidebarOpen(false)}
-                    to={to}
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                        isActive
-                          ? "bg-blue-50 text-blue-800"
-                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
-                      }`
-                    }
-                  >
-                    <Icon aria-hidden="true" size={17} />
-                    {t(labelKey)}
-                  </NavLink>
-                ))}
-              </div>
-            </section>
-          ))}
+          {navigation
+            .filter((section) => section.roles.includes(currentRole))
+            .map((section) => (
+              <section className="mb-6" key={section.titleKey}>
+                <h2 className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                  {t(section.titleKey)}
+                </h2>
+                <div className="flex flex-col gap-1">
+                  {section.links
+                    .filter((link) => link.roles.includes(currentRole))
+                    .map(({ to, labelKey, icon: Icon }) => (
+                      <NavLink
+                        end={to === "/"}
+                        key={to}
+                        onClick={() => setSidebarOpen(false)}
+                        to={to}
+                        className={({ isActive }) =>
+                          `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                            isActive
+                              ? "bg-indigo-50 text-indigo-900"
+                              : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
+                          }`
+                        }
+                      >
+                        <Icon aria-hidden="true" size={17} />
+                        {to === "/grades" && currentRole === "Student" ? "Boleta SII" : t(labelKey)}
+                      </NavLink>
+                    ))}
+                </div>
+              </section>
+            ))}
         </nav>
 
-        <div className="border-t border-slate-100 py-4">
-          <NavLink
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${
-                isActive ? "bg-blue-50 text-blue-800" : "text-slate-600 hover:bg-slate-50"
-              }`
-            }
-            to="/settings"
-          >
-            <Settings aria-hidden="true" size={17} />
-            {t("navigation.settings")}
-          </NavLink>
-          <NavLink
-            className={({ isActive }) =>
-              `mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${
-                isActive ? "bg-blue-50 text-blue-800" : "text-slate-600 hover:bg-slate-50"
-              }`
-            }
-            to="/help"
-          >
-            <LifeBuoy aria-hidden="true" size={17} />
-            {t("navigation.help")}
-          </NavLink>
-        </div>
-
         <div className="mb-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
-          <span className="flex size-9 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-800">
+          <span className="flex size-9 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-900">
             {profileInitials}
           </span>
           <span className="min-w-0 flex-1">
@@ -197,22 +164,19 @@ export function CampusLayout() {
               />
               <input
                 aria-label={t("common.search")}
-                className="h-9 w-64 rounded-lg border border-transparent bg-slate-50 pl-9 pr-3 text-xs outline-none focus:border-blue-200"
+                className="h-9 w-64 rounded-lg border border-transparent bg-slate-50 pl-9 pr-3 text-xs outline-none focus:border-indigo-200"
                 placeholder={t("common.searchPlaceholder")}
               />
             </label>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4">
-            <label className="sr-only" htmlFor="language-selector">
-              {t("language.label")}
-            </label>
             <select
               aria-label={t("language.label")}
               className="max-w-32 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700"
               id="language-selector"
               onChange={(event) => void i18n.changeLanguage(event.target.value)}
-              value={supportedLanguages.find((item) => item === i18n.resolvedLanguage) ?? "en-US"}
+              value={supportedLanguages.find((item) => item === i18n.resolvedLanguage) ?? "es-MX"}
             >
               {supportedLanguages.map((language: SupportedLanguage) => (
                 <option key={language} value={language}>
@@ -251,7 +215,7 @@ export function CampusLayout() {
                   setNotificationsOpen(false);
                 }}
               >
-                <span className="flex size-8 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-800">
+                <span className="flex size-8 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-900">
                   {profileInitials}
                 </span>
                 <ChevronDown aria-hidden="true" size={15} />
